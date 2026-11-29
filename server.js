@@ -1,192 +1,225 @@
-const express= require('express')
-
+const express = require('express')
 const cors = require('cors')
-
 const mongoose = require('mongoose')
 require('dotenv').config()
 
-const app= express()
-app.use(express.json)
+
+const app = express()
+
+app.use(express.json())
 
 app.use(cors())
 
-const postSchema = mongoose.Schema({
-    title :{
-        type: String,
-        required : [true, 'title is required field'],
-        trim : true,
-        minlength : [5, 'Title must have atleast 5 characters'] 
+const Postschema = mongoose.Schema({
+    title:{
+        type:String,
+        required:[true,'Title is required field'],
+        trim:true,
+        minlength:[5,'title must be atleast 5 character']
     },
-
-    content: {
-        type : String,
-        required : [true, 'Content is requ field'],
-        trim : true
+    content:{
+        type:String,
+        required:[true,'content is required field'],
+        trim:true,
     },
-    
-    postId : {
-        type : Number,
-        default : 9
-
+    postId:{
+        type:Number,
+        default:9
     }
 },
 {
-timestamps :true
+    timestamps:true
 })
 
-const PostModel = mongoose.model("Posts", postSchema)
+const PostModel= mongoose.model("Posts",Postschema)
 
-const Port = process.env.Port || 3000
-
+const port = Number(process.env.PORT || process.env.Port || 3000)
 async function startserver() {
-    try {
-        if(!process.env.MONGODB_URI) {
-            console.log('mongodb url is missing')
-            throw new Error("Connection failed");
-            
-        }
-        let MONGODB_URI = process.env.MONGODB_URI
-
-        await mongoose.connect(MONGODB_URI)
-        console.log("Mongodb Connected")
-
-        app.listen(Port,() => {
-            console.log(`The server is running on port no ${Port}`)
-        })
-    } 
-    catch(err) {
-        console.log(err.message);
-        
+    if (!process.env.MONGODB_URI) {
+        throw new Error('MONGODB_URI is missing')
     }
+
+    await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 })
+    console.log('MongoDB connected')
+
+    app.listen(port, () => {
+        console.log(`The server is running on port ${port}`)
+    })
 }
+startserver().catch((err) => {
+    console.error('Server startup failed:', err.message)
+    process.exitCode = 1
+})
 
-startserver()
 
-app.get('/api/posts', async(req,res) => {
+app.get('/api/posts',async(req,res) =>{
+    try{
+
+
+        let post = await PostModel.find()
+
+        res.status(200).json({
+            message:'Posts Fetched',
+            post:post,
+            count:post.length
+        }    
+        )
+    }
+    catch(err) {
+
+        res.status(500).json({
+            message:'Internal server Error',
+            err:err.message
+        })
+    }
+})
+
+
+app.get('/api/posts/:id',async (req,res) =>{
     try{
         let id = req.params.id
+
         let post = await PostModel.findById(id)
 
-        if(!post){
+        if(!post) {
             return res.status(404).json({
-                message : 'Port Not Found'
+                message:'Post not found'
             })
         }
-        res.status(200).json({
-            message : 'Post data touched',
-            data : post
-        })
-    }
-    catch(err){
-        if(err.name === 'CastError'){
-            res.status(400).json({
-                message : "Invalid post id",
-                err : err.message
-            })
 
-        }
-        res.status(500).json({
-            message : 'Internal server error',
-            err : err.message
+        res.status(200).json({
+            message:'Post data fetched!!',
+            post:post
         })
+
+    }
+    catch(err) {
+
+        if(err.name==='CastError'){
+            return res.status(400).json({
+                message:"Invalid Post Id",
+                err:err.message
+            })
+        }
+
+        res.status(500).json({
+            message:'Internal Server Error',
+            err:err.message
+        })
+
     }
 })
 
-app.post('/api/posts', async(req,res) => {
-    try {
-        let body = req.body
+
+app.post('/api/posts',async(req,res) =>{
+    try{
+        let body=req.body
+
         let post = await PostModel.create(body)
 
         res.status(201).json({
-            message : 'New Post is added successfully',
-            data : post
+            message:`New Post Is Created`,
+            post:post
         })
     }
-    catch(err){
-        if(err.name === 'ValidationError'){
-            res.status(400).json({
-                message : "Validation Errors",
-                err : err.message
+    catch (err) {
+        if(err.name === 'ValidationError') {
+            return res.status(400).json({
+                message:'Validation Errors',
+                err:err.message
             })
-
         }
+
         res.status(500).json({
-            message : 'Internal server error',
-            err : err.message
+            message:'Internal Server Error',
+            err:err.message
         })
     }
 })
 
-app.patch('/api/posts/:id', async(req,res) => {
-    try {
-        let id = req.params.id
 
-        let body = req.body
-        let post = await PostModel.findByIdAndUpdate(id,body, {
-            returnDocument : 'after'
-        })
-        if(post) {
-            return res.status(404).json({
-                message : 'Post not found'
-            })
-        }
-
-        res.status(200).json({
-            message : `The post with id ${id} is updated successfully`,
-            post : post
-        })
-    }
-    catch(err){
-        if(err.name === 'CastError'){
-            res.status(400).json({
-                message : "Invalid post id",
-                err : err.message
-            })
-
-        }
-
-        if(err.name === 'ValidationError'){
-            res.status(400).json({
-                message : "Validation Errors",
-                err : err.message
-            })
-
-        }
-        res.status(500).json({
-            message : 'Internal server error',
-            err : err.message
-        })
-    }
-})
-
-app.delete('/api/posts/:id', async(req,res) => {
+app.patch('/api/posts/:id',async(req,res) =>{
     try{
         let id = req.params.id
 
-        let post = PostModel.findOneAndDelete(id)
+        let body = req.body
 
-        if(post) {
-            res.status(404).json({
-                message : 'Post not found'
+        let post  = await PostModel.findByIdAndUpdate(id, body, {
+            returnDocument: 'after',
+            runValidators: true
+        })
+
+        if(!post){
+            return res.status(404).json({
+                message:'Post not found',
             })
         }
+
         res.status(200).json({
-            message : 'Post deleted successfully',
-            data : post
+            message:`The Post With Id ${id} Is Updated Successfully!!`,
+            post:post
         })
     }
-    catch(err){
-        if(err.name === 'CastError'){
-            res.status(400).json({
-                message : "Invalid post id",
-                err : err.message
+    catch(err) {
+
+        if(err.name === 'CastError') {
+            return res.status(400).json({
+                message:'Invalid Post Id',
+                err:err.message
             })
-
         }
-        res.status(500).json({
-            message : 'Internal server error',
-            err : err.message
-        })
-    }
-}) 
 
+
+        if(err.name === 'ValidationError') {
+            return res.status(400).json({
+                message:'Validation Error',
+                err:err.message
+            })
+        }
+
+
+        res.status(500).json({
+            message:"Internal Server Error",
+            err:err.message
+        })
+
+    }
+
+})
+
+
+app.delete('/api/posts/:id',async(req,res) =>{
+    try{
+        let id = req.params.id
+
+        let post = await PostModel.findByIdAndDelete(id)
+
+        if(!post) {
+            return res.status(404).json({
+                message:'Post Not Found!!'
+            })
+        }
+
+        res.status(200).json({
+            message:'Post Deleted Successfully!!',
+            post:post
+        })
+
+    }
+    catch(err) {
+
+        if(err.name === 'CastError') {
+            return res.status(400).json({
+                message:'Invalid Post Id',
+                err:err.message
+            })
+        }
+
+
+        res.status(500).json({
+            message:'Internal Server Error',
+            err:err.message
+        }) 
+
+    }
+})
